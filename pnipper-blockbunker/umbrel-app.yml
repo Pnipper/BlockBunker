@@ -1,0 +1,23 @@
+manifestVersion: 1
+id: pnipper-blockbunker
+category: Finance
+name: BlockBunker
+version: "1.0.0"
+tagline: Offline crypto wallet & mining rig organizer
+description: >-
+  BlockBunker is a zero-backend, single-file crypto wallet and mining rig
+  organizer. Track wallet seed phrases, public addresses, and ASIC/rig logins
+  locally in your browser with color themes, animated backgrounds, and
+  JSON/TXT export and import.
+developer: Pnipper
+website: https://github.com/Pnipper/BlockBunker
+dependencies: []
+repo: https://github.com/Pnipper/BlockBunker
+support: https://github.com/Pnipper/BlockBunker/issues
+port: 8742
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+releaseNotes: >-
+  Initial Umbrel Community App Store release wrapping BlockBunker v1.0.
