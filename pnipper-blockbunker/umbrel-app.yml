@@ -16,7 +16,8 @@ dependencies: []
 repo: https://github.com/Pnipper/BlockBunker
 support: https://github.com/Pnipper/BlockBunker/issues
 port: 8742
-gallery: []
+gallery:
+  - https://raw.githubusercontent.com/Pnipper/BlockBunker/main/docs/vault-setup.png
 path: ""
 defaultUsername: ""
 defaultPassword: ""
