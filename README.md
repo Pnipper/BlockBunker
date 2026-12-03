@@ -25,7 +25,7 @@ BlockBunker is also available as an Umbrel community app. This repo doubles as t
    ```
    https://github.com/Pnipper/BlockBunker
    ```
-4. Open the **Pnipper** store, find **BlockBunker** and click **Install**.
+4. Open the **CryptoPounder** store, find **BlockBunker** and click **Install**.
 
 ## ⚠️ Security note
 The master password locks the BlockBunker screen, but the vault data itself is saved **unencrypted** in your browser's local storage. Anyone with access to your computer's browser profile, or a malicious browser extension, could read it.
