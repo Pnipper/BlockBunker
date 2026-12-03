@@ -32,3 +32,7 @@ The master password locks the BlockBunker screen, but the vault data itself is s
 - Use it on a computer only you use, with a browser profile that has no untrusted extensions.
 - Keep real-money seed phrases backed up offline too (on paper or metal), not only here.
 - To leave nothing behind in the browser, turn off auto-save and use JSON export and import instead.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
