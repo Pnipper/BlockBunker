@@ -16,6 +16,17 @@ Offline, single-file crypto wallet organizer. Track wallet seed phrases, public 
 2. Open it in your browser. It works offline, straight from the file.
 3. Set a master password and save your 12-word recovery key somewhere safe.
 
+## Install on Umbrel
+BlockBunker is also available as an Umbrel community app. This repo doubles as the app store.
+
+1. On your Umbrel, open the **App Store**.
+2. Click the **⋯** menu (top-right) and choose **Community App Stores**.
+3. Paste this address and click **Add**:
+   ```
+   https://github.com/Pnipper/BlockBunker
+   ```
+4. Open the **Pnipper** store, find **BlockBunker** and click **Install**.
+
 ## ⚠️ Security note
 The master password locks the BlockBunker screen, but the vault data itself is saved **unencrypted** in your browser's local storage. Anyone with access to your computer's browser profile, or a malicious browser extension, could read it.
 - Use it on a computer only you use, with a browser profile that has no untrusted extensions.
