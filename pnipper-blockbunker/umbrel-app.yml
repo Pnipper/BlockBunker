@@ -2,7 +2,7 @@ manifestVersion: 1
 id: pnipper-blockbunker
 category: Finance
 name: BlockBunker
-version: "1.0.1"
+version: "1.0.2"
 tagline: Offline crypto wallet & mining rig organizer
 description: >-
   BlockBunker is a zero-backend, single-file crypto wallet and mining rig
@@ -10,7 +10,7 @@ description: >-
   locally in your browser with color themes, animated backgrounds, and
   JSON/TXT export and import.
 developer: Pnipper
-icon: https://raw.githubusercontent.com/Pnipper/BlockBunker/main/pnipper-blockbunker/icon.svg
+icon: https://raw.githubusercontent.com/Pnipper/BlockBunker/main/pnipper-blockbunker/icon-emerald.svg
 website: https://github.com/Pnipper/BlockBunker
 dependencies: []
 repo: https://github.com/Pnipper/BlockBunker
@@ -21,5 +21,5 @@ path: ""
 defaultUsername: ""
 defaultPassword: ""
 releaseNotes: >-
-  Adds the CryptoPounder pickaxe icon, so BlockBunker shows its own logo on
-  your Umbrel home screen and in the app store.
+  BlockBunker now has its own emerald CryptoPounder icon on your Umbrel home
+  screen and in the app store.
