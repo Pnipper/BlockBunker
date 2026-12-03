@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 260 260" role="img" aria-label="CryptoPounder: hexagon block with a pickaxe">
+  <rect width="260" height="260" fill="#0b0e12"/>
+  <g transform="translate(130 130) scale(.86) translate(-130 -130)">
+    <polygon points="130,12 232,71 232,189 130,248 28,189 28,71" fill="#141a22" stroke="#f59e0b" stroke-width="8" stroke-linejoin="round"/>
+    <g transform="translate(130 130) rotate(35) scale(.92) translate(-130 -130)">
+      <rect x="122" y="84" width="16" height="118" rx="5" fill="#e8e6e1"/>
+      <path d="M48 100 C80 52 180 52 212 100 C186 84 154 82 130 82 C106 82 74 84 48 100 Z" fill="#f59e0b"/>
+      <rect x="116" y="76" width="28" height="20" rx="5" fill="#f59e0b" stroke="#141a22" stroke-width="3"/>
+    </g>
+  </g>
+</svg>
