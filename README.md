@@ -13,8 +13,8 @@ Offline, single-file crypto wallet organizer. Track wallet seed phrases, public 
 - **Encrypted backups** you can import on another computer with your master password, a readable TXT export, and a "Recover Data" undo after clearing the vault.
 
 ## Use it
-1. Download **BlockBunker_Vault_Shareable.html** from the [latest release](https://github.com/Pnipper/BlockBunker/releases/latest).
-2. Open it in your browser. It works offline, straight from the file.
+1. Download **BlockBunker.zip** from the [latest release](https://github.com/Pnipper/BlockBunker/releases/latest) and unzip it to a folder you'll keep (for example Documents).
+2. On Windows, double-click **Create Desktop Shortcut.bat** for a desktop shortcut with the BlockBunker logo. Or just open **BlockBunker_Vault_Shareable.html** in your browser. It works offline, straight from the file.
 3. Set a master password and save your 12-word recovery key somewhere safe.
 
 ## Install on Umbrel
