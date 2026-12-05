@@ -13,5 +13,5 @@ services:
       - ${APP_DATA_DIR}/html:/usr/share/nginx/html
     command: >
       sh -c "wget -qO /usr/share/nginx/html/index.html
-      https://github.com/Pnipper/BlockBunker/releases/download/v1.0/BlockBunker_Vault_Shareable.html
+      https://github.com/Pnipper/BlockBunker/releases/download/v1.2.0/BlockBunker_Vault_Shareable.html
       && nginx -g 'daemon off;'"

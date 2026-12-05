@@ -2,13 +2,15 @@ manifestVersion: 1
 id: pnipper-blockbunker
 category: Finance
 name: BlockBunker
-version: "1.0.2"
-tagline: Offline crypto wallet & mining rig organizer
+version: "1.2.0"
+tagline: Encrypted offline crypto wallet & mining rig vault
 description: >-
-  BlockBunker is a zero-backend, single-file crypto wallet and mining rig
-  organizer. Track wallet seed phrases, public addresses, and ASIC/rig logins
-  locally in your browser with color themes, animated backgrounds, and
-  JSON/TXT export and import.
+  BlockBunker is a self-hosted vault for your crypto wallet seed phrases,
+  public addresses and mining rig logins. Everything is encrypted with
+  AES-256 in your browser and never leaves it: no accounts and no outside
+  servers. Scan address QR codes from a photo, keep several coin addresses on
+  one wallet, and make encrypted backups. Open it from any browser on your home
+  network.
 developer: Pnipper
 icon: https://raw.githubusercontent.com/Pnipper/BlockBunker/main/pnipper-blockbunker/icon-emerald.svg
 website: https://github.com/Pnipper/BlockBunker
@@ -22,5 +24,11 @@ path: ""
 defaultUsername: ""
 defaultPassword: ""
 releaseNotes: >-
-  BlockBunker now has its own emerald CryptoPounder icon on your Umbrel home
-  screen and in the app store.
+  v1.2.0: Your vault is now encrypted (AES-256) and auto-locks after 10 idle
+  minutes. New: scan address QR codes from a photo or screenshot, several
+  addresses per wallet with "+ Add Address", optional seed phrase for card
+  wallets like Tangem, a calm "Shared seed" tag for multi-coin seeds, and
+  encrypted backups. Before updating, export a backup from your current vault.
+  After updating, unlock with your usual password; older vaults upgrade to
+  encryption automatically. On Umbrel, browsers don't allow the camera over
+  http, so use "Use a Picture Instead" to scan.
