@@ -7,9 +7,10 @@ Offline, single-file crypto wallet organizer. Track wallet seed phrases, public 
 ## Features
 - **Seed-phrase wallets:** store phrases with names, tags, dates and notes. It flags duplicates, name conflicts and likely typos, and can mark wallets as active or legacy.
 - **Public addresses and mining rig logins** in their own sections.
-- **Master password gate** with a 12-word vault recovery key or a security question as a backup.
+- **Encrypted vault:** everything saved in the browser is encrypted with AES-256, using a key that only your master password, 12-word recovery key or security answer can unlock.
+- **Auto-lock** after 10 idle minutes, and secrets copied to the clipboard are cleared after 30 seconds.
 - **Themes and backgrounds:** Amber Bunker, Cyber Emerald, Cobalt Cold-Storage, Crimson Alert and Bullion Gold.
-- **Export and import** as JSON or TXT, plus a "Recover Data" undo after clearing the vault.
+- **Encrypted backups** you can import on another computer with your master password, a readable TXT export, and a "Recover Data" undo after clearing the vault.
 
 ## Use it
 1. Download **BlockBunker_Vault_Shareable.html** from the [latest release](https://github.com/Pnipper/BlockBunker/releases/latest).
@@ -27,11 +28,22 @@ BlockBunker is also available as an Umbrel community app. This repo doubles as t
    ```
 4. Open the **CryptoPounder** store, find **BlockBunker** and click **Install**.
 
-## ⚠️ Security note
-The master password locks the BlockBunker screen, but the vault data itself is saved **unencrypted** in your browser's local storage. Anyone with access to your computer's browser profile, or a malicious browser extension, could read it.
-- Use it on a computer only you use, with a browser profile that has no untrusted extensions.
-- Keep real-money seed phrases backed up offline too (on paper or metal), not only here.
-- To leave nothing behind in the browser, turn off auto-save and use JSON export and import instead.
+## Security
+**How your data is protected**
+- Wallets, addresses, mining logins and the "Recover Data" copy are encrypted (AES-256-CTR with an HMAC-SHA256 check, keys from PBKDF2-SHA256 at 600,000 rounds). Nothing readable is stored, and the recovery key isn't stored in plain text either.
+- Changed or damaged vault data is detected and never shown or saved over.
+- The page is blocked from contacting any server, so even injected code couldn't send your phrases anywhere. Text you enter or import is always shown as text, never run as code.
+- Spellcheck and autofill are off in every field, so phrases don't go to online spellcheck services or into the browser's saved form history.
+- Locking (or auto-lock) wipes the decrypted entries, including anything half-typed, from the page.
+- It refuses to run inside another web page, which stops click-jacking tricks.
+
+**What it can't protect against**
+- Malware or a keylogger on your computer, or a malicious browser extension reading the page while the vault is unlocked. Use a browser profile with no untrusted extensions.
+- A weak master password or an easy-to-guess security answer. Someone who copies your browser data can try guesses offline, so pick a long password and an answer that isn't public.
+- The readable .TXT export and the recovery-key file aren't encrypted. Print or move them somewhere safe, then delete them.
+- Windows clipboard history (Win+V) can keep copies of anything you copy. Turn it off if you copy seed phrases.
+- On Umbrel the page is served over plain http on your home network. Someone already on your network could swap in a fake page. Use Umbrel only on a network you trust, or use the downloaded file.
+- Always keep real-money seed phrases backed up offline too (on paper or metal).
 
 ## License
 

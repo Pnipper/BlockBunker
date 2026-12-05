@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>BlockBunker — Personal Vault (Offline Crypto Wallet &amp; Mining Organizer)</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22256%22 height=%22256%22 viewBox=%220 0 260 260%22 role=%22img%22 aria-label=%22CryptoPounder: hexagon block with a pickaxe%22%3E %3Crect width=%22260%22 height=%22260%22 fill=%22%230a100e%22/%3E %3Cg transform=%22translate(130 130) scale(.86) translate(-130 -130)%22%3E %3Cpolygon points=%22130,12 232,71 232,189 130,248 28,189 28,71%22 fill=%22%2310201b%22 stroke=%22%2310b981%22 stroke-width=%228%22 stroke-linejoin=%22round%22/%3E %3Cg transform=%22translate(130 130) rotate(35) scale(.92) translate(-130 -130)%22%3E %3Crect x=%22122%22 y=%2284%22 width=%2216%22 height=%22118%22 rx=%225%22 fill=%22%23e6f4ee%22/%3E %3Cpath d=%22M48 100 C80 52 180 52 212 100 C186 84 154 82 130 82 C106 82 74 84 48 100 Z%22 fill=%22%2310b981%22/%3E %3Crect x=%22116%22 y=%2276%22 width=%2228%22 height=%2220%22 rx=%225%22 fill=%22%2310b981%22 stroke=%22%2310201b%22 stroke-width=%223%22/%3E %3C/g%3E %3C/g%3E %3C/svg%3E">
   <style>
     /* ==========================================================================
@@ -1247,7 +1249,7 @@
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
             <div class="field-group">
               <label for="setupPassInput">Create Master Password *</label>
-              <input type="password" id="setupPassInput" placeholder="At least 4 characters" required>
+              <input type="password" id="setupPassInput" placeholder="At least 8 characters" required>
             </div>
             <div class="field-group">
               <label for="setupPassConfirm">Confirm Master Password *</label>
@@ -1433,8 +1435,8 @@
             Bulk Addresses
           </button>
           <button type="button" id="exportTxtBtn">Export Clean .TXT</button>
-          <button type="button" id="exportJsonBtn">Export .JSON</button>
-          <button type="button" id="importJsonBtn">Import .JSON</button>
+          <button type="button" id="exportJsonBtn">Export Encrypted Backup</button>
+          <button type="button" id="importJsonBtn">Import Backup</button>
           <input type="file" id="jsonFileInput" accept=".json,application/json" style="display:none;">
         </div>
       </div>
@@ -2065,7 +2067,10 @@
         bgStyle: 'bunker',
         theme: 'amber',
         unlocked: false,
-        pendingRecoveryKey: ''
+        pendingRecoveryKey: '',
+        vaultKey: null,
+        carryKey: null,
+        loadFailed: false
       };
 
       // DOM References
@@ -2267,11 +2272,255 @@
       // ========================================================================
       // VAULT SECURITY, PASSWORD LOCK & FORGOT-PASSWORD RECOVERY
       // ========================================================================
+      // ========================================================================
+      // VAULT ENCRYPTION (works on file://, https and plain-http LAN servers)
+      // PBKDF2-HMAC-SHA256 key derivation, AES-256-CTR encryption and an
+      // HMAC-SHA256 tag over everything (encrypt-then-MAC). PBKDF2 uses the
+      // browser's built-in WebCrypto when it is allowed (fast); otherwise an
+      // identical pure-JavaScript version, so every vault opens everywhere.
+      // ========================================================================
+      const BBCrypto = (function () {
+        const K = new Uint32Array([
+          0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+          0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+          0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+          0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+          0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+          0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+          0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+          0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+        ]);
+        const H0 = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+        const W = new Uint32Array(64);
+
+        // One SHA-256 compression of a 64-byte block (bytes at off) into state h.
+        function compress(h, bytes, off) {
+          for (let i = 0; i < 16; i++) {
+            const j = off + i * 4;
+            W[i] = (bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3];
+          }
+          for (let i = 16; i < 64; i++) {
+            const a = W[i - 15], b = W[i - 2];
+            const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
+            const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
+            W[i] = (W[i - 16] + s0 + W[i - 7] + s1) | 0;
+          }
+          let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+          for (let i = 0; i < 64; i++) {
+            const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+            const t1 = (hh + S1 + ((e & f) ^ (~e & g)) + K[i] + W[i]) | 0;
+            const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+            const t2 = (S0 + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+            hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+          }
+          h[0] = (h[0] + a) | 0; h[1] = (h[1] + b) | 0; h[2] = (h[2] + c) | 0; h[3] = (h[3] + d) | 0;
+          h[4] = (h[4] + e) | 0; h[5] = (h[5] + f) | 0; h[6] = (h[6] + g) | 0; h[7] = (h[7] + hh) | 0;
+        }
+
+        function stateToBytes(h, out, off) {
+          for (let i = 0; i < 8; i++) {
+            out[off + i * 4] = h[i] >>> 24; out[off + i * 4 + 1] = (h[i] >>> 16) & 255;
+            out[off + i * 4 + 2] = (h[i] >>> 8) & 255; out[off + i * 4 + 3] = h[i] & 255;
+          }
+        }
+
+        // SHA-256 of msg, continuing from state h after `prefixLen` bytes already hashed.
+        function sha256From(h, msg, prefixLen) {
+          const total = prefixLen + msg.length;
+          const padLen = ((msg.length + 9 + 63) >> 6) << 6;
+          const buf = new Uint8Array(padLen);
+          buf.set(msg);
+          buf[msg.length] = 0x80;
+          const bits = total * 8;
+          buf[padLen - 4] = (bits >>> 24) & 255; buf[padLen - 3] = (bits >>> 16) & 255;
+          buf[padLen - 2] = (bits >>> 8) & 255; buf[padLen - 1] = bits & 255;
+          buf[padLen - 5] = Math.floor(bits / 0x100000000) & 255;
+          for (let off = 0; off < padLen; off += 64) compress(h, buf, off);
+          const out = new Uint8Array(32);
+          stateToBytes(h, out, 0);
+          return out;
+        }
+
+        function sha256(msg) { return sha256From(new Int32Array(H0), msg, 0); }
+
+        // HMAC-SHA256 with the key pads pre-hashed once (reused for every call).
+        function hmacKey(key) {
+          if (key.length > 64) key = sha256(key);
+          const ipad = new Uint8Array(64), opad = new Uint8Array(64);
+          for (let i = 0; i < 64; i++) { const k = key[i] || 0; ipad[i] = k ^ 0x36; opad[i] = k ^ 0x5c; }
+          const hi = new Int32Array(H0), ho = new Int32Array(H0);
+          compress(hi, ipad, 0); compress(ho, opad, 0);
+          return { hi, ho };
+        }
+
+        function hmacWith(pk, msg) {
+          const inner = sha256From(new Int32Array(pk.hi), msg, 64);
+          return sha256From(new Int32Array(pk.ho), inner, 64);
+        }
+
+        function hmac(key, msg) { return hmacWith(hmacKey(key), msg); }
+
+        // Pure-JS PBKDF2-HMAC-SHA256 (2 compressions per iteration).
+        function pbkdf2JS(pass, salt, iterations, dkLen) {
+          const pk = hmacKey(pass);
+          const out = new Uint8Array(dkLen);
+          const blk = new Uint8Array(64), st = new Int32Array(8);
+          blk[32] = 0x80; blk[62] = 0x03; // padding for a 32-byte message after the 64-byte key block (768 bits)
+          for (let block = 1, pos = 0; pos < dkLen; block++, pos += 32) {
+            const s = new Uint8Array(salt.length + 4);
+            s.set(salt);
+            s[salt.length] = block >>> 24; s[salt.length + 1] = (block >>> 16) & 255;
+            s[salt.length + 2] = (block >>> 8) & 255; s[salt.length + 3] = block & 255;
+            let u = hmacWith(pk, s);
+            const t = u.slice();
+            for (let i = 1; i < iterations; i++) {
+              blk.set(u, 0);
+              st.set(pk.hi); compress(st, blk, 0); stateToBytes(st, blk, 0);
+              st.set(pk.ho); compress(st, blk, 0); stateToBytes(st, u, 0);
+              for (let j = 0; j < 32; j++) t[j] ^= u[j];
+            }
+            out.set(t.subarray(0, Math.min(32, dkLen - pos)), pos);
+          }
+          return out;
+        }
+
+        function subtleOK() {
+          try { return !!(globalThis.crypto && crypto.subtle && (globalThis.isSecureContext !== false)); } catch (e) { return false; }
+        }
+
+        async function pbkdf2(pass, salt, iterations, dkLen) {
+          if (subtleOK()) {
+            try {
+              const k = await crypto.subtle.importKey('raw', pass, 'PBKDF2', false, ['deriveBits']);
+              const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, k, dkLen * 8);
+              return new Uint8Array(bits);
+            } catch (e) { /* fall through to the pure-JS version */ }
+          }
+          return pbkdf2JS(pass, salt, iterations, dkLen);
+        }
+
+        // ---- AES-256 (encryption direction only; CTR mode needs nothing else) ----
+        const SBOX = new Uint8Array(256), T0 = new Uint32Array(256), T1 = new Uint32Array(256),
+          T2 = new Uint32Array(256), T3 = new Uint32Array(256);
+        (function initTables() {
+          const mul = (a, b) => { let p = 0; for (let i = 0; i < 8; i++) { if (b & 1) p ^= a; const hi = a & 0x80; a = (a << 1) & 255; if (hi) a ^= 0x1b; b >>= 1; } return p; };
+          for (let x = 0; x < 256; x++) {
+            let inv = 0;
+            if (x) { for (let y = 1; y < 256; y++) { if (mul(x, y) === 1) { inv = y; break; } } }
+            let s = inv, r = inv;
+            for (let i = 0; i < 4; i++) { r = ((r << 1) | (r >> 7)) & 255; s ^= r; }
+            SBOX[x] = s ^ 0x63;
+          }
+          for (let x = 0; x < 256; x++) {
+            const s = SBOX[x], t = ((mul(s, 2) << 24) | (s << 16) | (s << 8) | mul(s, 3)) >>> 0;
+            T0[x] = t; T1[x] = ((t >>> 8) | (t << 24)) >>> 0; T2[x] = ((t >>> 16) | (t << 16)) >>> 0; T3[x] = ((t >>> 24) | (t << 8)) >>> 0;
+          }
+        })();
+
+        function aesExpand(key) {
+          const nk = 8, rounds = 14, words = new Uint32Array(4 * (rounds + 1));
+          for (let i = 0; i < nk; i++) words[i] = (key[4 * i] << 24) | (key[4 * i + 1] << 16) | (key[4 * i + 2] << 8) | key[4 * i + 3];
+          let rcon = 1;
+          for (let i = nk; i < words.length; i++) {
+            let t = words[i - 1];
+            if (i % nk === 0) {
+              t = (SBOX[(t >>> 16) & 255] << 24) | (SBOX[(t >>> 8) & 255] << 16) | (SBOX[t & 255] << 8) | SBOX[t >>> 24];
+              t ^= rcon << 24;
+              rcon = (rcon << 1) ^ ((rcon >> 7) * 0x11b);
+            } else if (i % nk === 4) {
+              t = (SBOX[t >>> 24] << 24) | (SBOX[(t >>> 16) & 255] << 16) | (SBOX[(t >>> 8) & 255] << 8) | SBOX[t & 255];
+            }
+            words[i] = words[i - nk] ^ t;
+          }
+          return words;
+        }
+
+        function aesBlock(w, inp, out) {
+          let s0 = ((inp[0] << 24) | (inp[1] << 16) | (inp[2] << 8) | inp[3]) ^ w[0];
+          let s1 = ((inp[4] << 24) | (inp[5] << 16) | (inp[6] << 8) | inp[7]) ^ w[1];
+          let s2 = ((inp[8] << 24) | (inp[9] << 16) | (inp[10] << 8) | inp[11]) ^ w[2];
+          let s3 = ((inp[12] << 24) | (inp[13] << 16) | (inp[14] << 8) | inp[15]) ^ w[3];
+          let k = 4;
+          for (let r = 1; r < 14; r++) {
+            const t0 = T0[s0 >>> 24] ^ T1[(s1 >>> 16) & 255] ^ T2[(s2 >>> 8) & 255] ^ T3[s3 & 255] ^ w[k];
+            const t1 = T0[s1 >>> 24] ^ T1[(s2 >>> 16) & 255] ^ T2[(s3 >>> 8) & 255] ^ T3[s0 & 255] ^ w[k + 1];
+            const t2 = T0[s2 >>> 24] ^ T1[(s3 >>> 16) & 255] ^ T2[(s0 >>> 8) & 255] ^ T3[s1 & 255] ^ w[k + 2];
+            const t3 = T0[s3 >>> 24] ^ T1[(s0 >>> 16) & 255] ^ T2[(s1 >>> 8) & 255] ^ T3[s2 & 255] ^ w[k + 3];
+            s0 = t0; s1 = t1; s2 = t2; s3 = t3; k += 4;
+          }
+          const f = (a, b, c, d, kw) => ((SBOX[a >>> 24] << 24) | (SBOX[(b >>> 16) & 255] << 16) | (SBOX[(c >>> 8) & 255] << 8) | SBOX[d & 255]) ^ kw;
+          const o = [f(s0, s1, s2, s3, w[k]), f(s1, s2, s3, s0, w[k + 1]), f(s2, s3, s0, s1, w[k + 2]), f(s3, s0, s1, s2, w[k + 3])];
+          for (let i = 0; i < 4; i++) {
+            out[4 * i] = o[i] >>> 24; out[4 * i + 1] = (o[i] >>> 16) & 255; out[4 * i + 2] = (o[i] >>> 8) & 255; out[4 * i + 3] = o[i] & 255;
+          }
+        }
+
+        function aesCtr(key, iv, data) {
+          const w = aesExpand(key), ctr = iv.slice(), ks = new Uint8Array(16), out = new Uint8Array(data.length);
+          for (let pos = 0; pos < data.length; pos += 16) {
+            aesBlock(w, ctr, ks);
+            const n = Math.min(16, data.length - pos);
+            for (let i = 0; i < n; i++) out[pos + i] = data[pos + i] ^ ks[i];
+            for (let i = 15; i >= 0; i--) { ctr[i] = (ctr[i] + 1) & 255; if (ctr[i] !== 0) break; }
+          }
+          return out;
+        }
+
+        // ---- helpers ----
+        const enc = new TextEncoder(), dec = new TextDecoder();
+        function rand(n) { const b = new Uint8Array(n); crypto.getRandomValues(b); return b; }
+        function b64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s); }
+        function unb64(str) { const s = atob(str); const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
+        function concat(...parts) { let n = 0; parts.forEach(p => { n += p.length; }); const o = new Uint8Array(n); let k = 0; parts.forEach(p => { o.set(p, k); k += p.length; }); return o; }
+        function sameBytes(a, b) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return d === 0; }
+        const TAG = enc.encode('BBv5');
+
+        // Seal bytes with a 64-byte key (32 encryption + 32 authentication).
+        function seal(key64, plain) {
+          const iv = rand(16);
+          const ct = aesCtr(key64.subarray(0, 32), iv, plain);
+          const mac = hmac(key64.subarray(32, 64), concat(TAG, iv, ct));
+          return { iv: b64(iv), ct: b64(ct), mac: b64(mac) };
+        }
+
+        // Returns the plaintext bytes, or null if the key is wrong or the data was changed.
+        function open(key64, box) {
+          try {
+            const iv = unb64(box.iv), ct = unb64(box.ct), mac = unb64(box.mac);
+            if (!sameBytes(hmac(key64.subarray(32, 64), concat(TAG, iv, ct)), mac)) return null;
+            return aesCtr(key64.subarray(0, 32), iv, ct);
+          } catch (e) { return null; }
+        }
+
+        const ITERATIONS = 600000;
+
+        // Wrap the vault key under a secret (password, recovery words or answer).
+        async function wrapKey(secret, vaultKey, iterations) {
+          const iter = iterations || ITERATIONS;
+          const salt = rand(16);
+          const kek = await pbkdf2(enc.encode(secret), salt, iter, 64);
+          return { salt: b64(salt), iter, box: seal(kek, vaultKey) };
+        }
+
+        async function unwrapKey(secret, wrap) {
+          if (!wrap || !wrap.box) return null;
+          const kek = await pbkdf2(enc.encode(secret), unb64(wrap.salt), wrap.iter || ITERATIONS, 64);
+          return open(kek, wrap.box);
+        }
+
+        function sealText(key64, text) { return seal(key64, enc.encode(text)); }
+        function openText(key64, box) { const b = open(key64, box); return b ? dec.decode(b) : null; }
+
+        return { sha256, hmac, pbkdf2, pbkdf2JS, aesCtr, aesBlock, aesExpand, seal, open, sealText, openText,
+          wrapKey, unwrapKey, newVaultKey: () => rand(64), randomInt: (n) => { const b = new Uint32Array(1); crypto.getRandomValues(b); return b[0] % n; },
+          b64, unb64, subtleOK, ITERATIONS };
+      })();
+
       function generateRecoveryKey12() {
         const chosen = [];
         const poolCopy = [...RECOVERY_WORD_POOL];
         for (let i = 0; i < 12; i++) {
-          const idx = Math.floor(Math.random() * poolCopy.length);
+          const idx = BBCrypto.randomInt(poolCopy.length);
           chosen.push(poolCopy[idx]);
           poolCopy.splice(idx, 1);
         }
@@ -2342,20 +2591,79 @@
         els.vaultWorkspace.classList.remove('unlocked');
         els.vaultGate.classList.remove('unlocked');
 
+        // Forget the key and wipe decrypted entries from memory and the page
+        state.vaultKey = null;
+        state.carryKey = null;
+        state.wallets = [];
+        state.miners = [];
+        state.addresses = [];
+        recoverySnapshot = null;
+        try {
+          document.querySelectorAll('[id$="Modal"].open').forEach(m => m.classList.remove('open'));
+          els.vaultWorkspace.querySelectorAll('textarea, input:not([type=checkbox]):not([type=file]):not([type=date]):not([type=range]):not([type=color])').forEach(el => { el.value = ''; });
+          document.querySelectorAll('[id$="Modal"] textarea, [id$="Modal"] input:not([type=checkbox]):not([type=date])').forEach(el => { el.value = ''; });
+          renderAll(); updateRecoverButton();
+        } catch (e) {}
+
         const sec = getSecurityConfig();
-        if (!sec || !sec.passwordHash) {
+        if (!sec || !(sec.wraps || sec.passwordHash)) {
           switchGateView('setup');
         } else {
           switchGateView('unlock');
         }
       }
 
-      function unlockVault() {
+      function unlockVault(vaultKey) {
+        state.vaultKey = vaultKey;
+        state.carryKey = null;
         state.unlocked = true;
         els.vaultGate.classList.add('unlocked');
         els.vaultWorkspace.classList.add('unlocked');
         loadState();
+        loadRecoverySnapshot();
         renderAll();
+        if (state.loadFailed) {
+          showToast('Saved vault data could not be decrypted. Auto-save is paused so nothing gets overwritten.');
+        }
+      }
+
+      // Build an encrypted security record: the vault key is locked separately
+      // under the password, the 12-word recovery key and the security answer.
+      async function buildSecurityConfig(vaultKey, pass, recoveryKey, answer, question) {
+        const wraps = { pass: await BBCrypto.wrapKey('bb_pass_' + pass, vaultKey) };
+        if (recoveryKey) wraps.key = await BBCrypto.wrapKey('bb_key_' + recoveryKey, vaultKey, 200000);
+        if (answer) wraps.ans = await BBCrypto.wrapKey('bb_ans_' + answer, vaultKey);
+        return {
+          v: 5,
+          question: question || '',
+          wraps,
+          rkBox: recoveryKey ? BBCrypto.sealText(vaultKey, recoveryKey) : null
+        };
+      }
+
+      // Older vaults stored password hashes and the recovery key in plain text.
+      // After the user proves who they are, convert to the encrypted format.
+      async function upgradeLegacySecurity(sec, pass, knownAnswer) {
+        let answer = knownAnswer || '';
+        if (!answer && sec.answerHash) {
+          const typed = prompt('Security upgrade: BlockBunker now encrypts your vault.\n\nType the answer to your security question so answer-based recovery keeps working (or Cancel to skip):\n\n' + (sec.question || ''));
+          const clean = (typed || '').trim().toLowerCase();
+          if (clean && sha256Hex('bb_ans_' + clean) === sec.answerHash) answer = clean;
+          else if (typed !== null) showToast('That answer did not match, so answer recovery is off. Use Recovery Key settings to set it again.');
+        }
+        const vaultKey = BBCrypto.newVaultKey();
+        const cfg = await buildSecurityConfig(vaultKey, pass, sec.recoveryKeyPlain || '', answer, sec.question);
+        saveSecurityConfig(cfg);
+        return vaultKey;
+      }
+
+      async function withBusy(form, label, fn) {
+        const btn = form.querySelector('button[type="submit"]');
+        const old = btn ? btn.textContent : '';
+        if (btn) { btn.disabled = true; btn.textContent = label; }
+        await new Promise(r => setTimeout(r, 30));
+        try { return await fn(); }
+        finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
       }
 
       els.setupSecurityForm.addEventListener('submit', (e) => {
@@ -2365,8 +2673,8 @@
         const question = els.setupQuestionSelect.value;
         const answer = els.setupAnswerInput.value.trim().toLowerCase();
 
-        if (pass.length < 4) {
-          showGateError('Master Password must be at least 4 characters long.');
+        if (pass.length < 8) {
+          showGateError('Master Password must be at least 8 characters long.');
           return;
         }
         if (pass !== confirm) {
@@ -2379,16 +2687,12 @@
         }
 
         const recoveryKeyClean = normalizePhrase(state.pendingRecoveryKey);
-        saveSecurityConfig({
-          passwordHash: sha256Hex('bb_pass_' + pass),
-          recoveryKeyHash: sha256Hex('bb_key_' + recoveryKeyClean),
-          recoveryKeyPlain: recoveryKeyClean,
-          question,
-          answerHash: sha256Hex('bb_ans_' + answer)
+        const vaultKey = state.carryKey || BBCrypto.newVaultKey();
+        withBusy(els.setupSecurityForm, 'Sealing vault…', async () => {
+          saveSecurityConfig(await buildSecurityConfig(vaultKey, pass, recoveryKeyClean, answer, question));
+          unlockVault(vaultKey);
+          showToast('BlockBunker — Personal Vault password & recovery backup configured!');
         });
-
-        unlockVault();
-        showToast('BlockBunker — Personal Vault password & recovery backup configured!');
       });
 
       els.unlockVaultForm.addEventListener('submit', (e) => {
@@ -2398,14 +2702,22 @@
           switchGateView('setup');
           return;
         }
-        const enteredHash = sha256Hex('bb_pass_' + els.unlockPassInput.value);
-        if (enteredHash !== sec.passwordHash) {
-          showGateError('Access Denied: Incorrect Master Password.');
-          els.unlockPassInput.select();
-          return;
-        }
-        unlockVault();
-        showToast('Blast doors unlocked — Welcome to BlockBunker — Personal Vault');
+        const pass = els.unlockPassInput.value;
+        withBusy(els.unlockVaultForm, 'Opening…', async () => {
+          let vaultKey = null;
+          if (sec.wraps) {
+            vaultKey = await BBCrypto.unwrapKey('bb_pass_' + pass, sec.wraps.pass);
+          } else if (sec.passwordHash && sha256Hex('bb_pass_' + pass) === sec.passwordHash) {
+            vaultKey = await upgradeLegacySecurity(sec, pass, '');
+          }
+          if (!vaultKey) {
+            showGateError('Access Denied: Incorrect Master Password.');
+            els.unlockPassInput.select();
+            return;
+          }
+          unlockVault(vaultKey);
+          showToast('Blast doors unlocked — Welcome to BlockBunker — Personal Vault');
+        });
       });
 
       els.showForgotViewBtn.addEventListener('click', () => switchGateView('recover'));
@@ -2426,33 +2738,47 @@
         const newPass = els.recoverNewPass.value;
         const confirmNew = els.recoverNewPassConfirm.value;
 
-        if (newPass.length < 4) {
-          showGateError('New Master Password must be at least 4 characters.');
-          return;
-        }
         if (newPass !== confirmNew) {
           showGateError('New passwords do not match.');
           return;
         }
 
-        if (method === 'key') {
-          const cleanedKey = normalizePhrase(els.recoverKeyInput.value);
-          if (sha256Hex('bb_key_' + cleanedKey) !== sec.recoveryKeyHash) {
-            showGateError('Invalid 12-Word Vault Recovery Key.');
-            return;
-          }
-        } else {
-          const cleanedAns = els.recoverAnswerInput.value.trim().toLowerCase();
-          if (sha256Hex('bb_ans_' + cleanedAns) !== sec.answerHash) {
-            showGateError('Incorrect answer to your security question.');
-            return;
-          }
+        if (newPass.length < 8) {
+          showGateError('New Master Password must be at least 8 characters.');
+          return;
         }
+        const cleanedKey = normalizePhrase(els.recoverKeyInput.value);
+        const cleanedAns = els.recoverAnswerInput.value.trim().toLowerCase();
 
-        sec.passwordHash = sha256Hex('bb_pass_' + newPass);
-        saveSecurityConfig(sec);
-        unlockVault();
-        showToast('Master Password reset & personal vault unlocked!');
+        withBusy(els.recoverVaultForm, 'Checking…', async () => {
+          let vaultKey = null;
+          if (sec.wraps) {
+            if (method === 'key') {
+              vaultKey = await BBCrypto.unwrapKey('bb_key_' + cleanedKey, sec.wraps.key);
+            } else if (!sec.wraps.ans) {
+              showGateError('Answer recovery is not set up for this vault. Use your 12-word Recovery Key.');
+              return;
+            } else {
+              vaultKey = await BBCrypto.unwrapKey('bb_ans_' + cleanedAns, sec.wraps.ans);
+            }
+            if (!vaultKey) {
+              showGateError(method === 'key' ? 'Invalid 12-Word Vault Recovery Key.' : 'Incorrect answer to your security question.');
+              return;
+            }
+            sec.wraps.pass = await BBCrypto.wrapKey('bb_pass_' + newPass, vaultKey);
+            saveSecurityConfig(sec);
+          } else {
+            // Older vault format: check the stored hashes, then upgrade
+            if (method === 'key' ? sha256Hex('bb_key_' + cleanedKey) !== sec.recoveryKeyHash
+                                 : sha256Hex('bb_ans_' + cleanedAns) !== sec.answerHash) {
+              showGateError(method === 'key' ? 'Invalid 12-Word Vault Recovery Key.' : 'Incorrect answer to your security question.');
+              return;
+            }
+            vaultKey = await upgradeLegacySecurity(sec, newPass, method === 'key' ? '' : cleanedAns);
+          }
+          unlockVault(vaultKey);
+          showToast('Master Password reset & personal vault unlocked!');
+        });
       });
 
       els.copyRecoveryKeyBtn.addEventListener('click', () => {
@@ -2473,7 +2799,8 @@
       els.viewRecoveryKeyBtn.addEventListener('click', () => {
         const sec = getSecurityConfig();
         if (!sec) return;
-        els.modalRecoveryKeyText.textContent = sec.recoveryKeyPlain || '(Stored securely)';
+        const rk = sec.rkBox && state.vaultKey ? BBCrypto.openText(state.vaultKey, sec.rkBox) : sec.recoveryKeyPlain;
+        els.modalRecoveryKeyText.textContent = rk || '(Not available)';
         els.modalSavedQuestion.value = sec.question || '';
         els.securityModal.classList.add('open');
       });
@@ -2490,8 +2817,12 @@
       });
       els.reconfigureSecurityBtn.addEventListener('click', () => {
         els.securityModal.classList.remove('open');
-        localStorage.removeItem(SECURITY_KEY);
+        // Keep the same vault key so saved entries stay readable; the old
+        // password keeps working until the new setup is finished.
+        const keep = state.vaultKey;
         lockVault();
+        state.carryKey = keep;
+        switchGateView('setup');
       });
 
       // ========================================================================
@@ -2534,7 +2865,18 @@
           temp.select();
           document.execCommand('copy');
           document.body.removeChild(temp);
-          showToast(`Copied ${label || 'to clipboard'}`);
+          const secret = /seed phrase|password|recovery key/i.test(label || '');
+          if (secret) {
+            clearTimeout(copyToClipboard.timer);
+            copyToClipboard.timer = setTimeout(() => {
+              try { if (navigator.clipboard) navigator.clipboard.writeText(' ').catch(() => {}); } catch (e) {}
+            }, 30000);
+            showToast(`Copied ${label}. Clipboard clears in 30 seconds.`);
+          } else if (/address/i.test(label || '')) {
+            showToast(`Copied ${label}. After pasting, check the first and last 6 characters match.`);
+          } else {
+            showToast(`Copied ${label || 'to clipboard'}`);
+          }
         } catch (err) {
           showToast('Unable to copy automatically — select and copy manually.');
         }
@@ -3026,21 +3368,34 @@
       }
 
       function saveState() {
-        if (!state.persist) return;
+        if (!state.persist || !state.vaultKey || state.loadFailed) return;
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          const plain = JSON.stringify({
             wallets: state.wallets,
             miners: state.miners,
             addresses: state.addresses
-          }));
+          });
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 5, enc: BBCrypto.sealText(state.vaultKey, plain) }));
         } catch (err) {}
       }
 
       function loadState() {
+        state.loadFailed = false;
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
-            const parsed = JSON.parse(raw);
+            let parsed = JSON.parse(raw);
+            if (parsed && parsed.enc) {
+              const text = BBCrypto.openText(state.vaultKey, parsed.enc);
+              if (text === null) {
+                state.loadFailed = true;
+                state.wallets = [];
+                state.miners = [];
+                state.addresses = [];
+                return;
+              }
+              parsed = JSON.parse(text);
+            }
             if (Array.isArray(parsed.wallets)) {
               state.wallets = parsed.wallets.map(w => ({
                 ...w,
@@ -3224,12 +3579,12 @@
                 <span class="address-label">Address</span>
                 <span class="address-value">${escapeHtml(item.address)}</span>
               </div>
-              <button type="button" class="btn-sm" data-action="copy-address" data-id="${item.id}">Copy Address</button>
+              <button type="button" class="btn-sm" data-action="copy-address" data-id="${escapeHtml(item.id)}">Copy Address</button>
             </div>
           ` : '';
 
           return `
-            <div class="${cardClasses}" data-id="${item.id}">
+            <div class="${cardClasses}" data-id="${escapeHtml(item.id)}">
               <div class="entry-top">
                 <div class="entry-title-area">
                   <span class="entry-index">#${item.index}</span>
@@ -3239,16 +3594,16 @@
                   ${statusBadges}
                 </div>
                 <div class="entry-actions">
-                  <button type="button" class="btn-sm btn-legacy ${item.isLegacy ? 'active-legacy' : ''}" data-action="toggle-legacy" data-id="${item.id}">
+                  <button type="button" class="btn-sm btn-legacy ${item.isLegacy ? 'active-legacy' : ''}" data-action="toggle-legacy" data-id="${escapeHtml(item.id)}">
                     ${item.isLegacy ? '✓ Legacy Coin' : 'Mark Legacy'}
                   </button>
-                  <button type="button" class="btn-sm" data-action="toggle-mask" data-id="${item.id}">
+                  <button type="button" class="btn-sm" data-action="toggle-mask" data-id="${escapeHtml(item.id)}">
                     ${isRevealed ? 'Hide' : 'Show'}
                   </button>
-                  ${item.address ? `<button type="button" class="btn-sm" data-action="copy-address" data-id="${item.id}">Copy Address</button>` : ''}
-                  <button type="button" class="btn-sm" data-action="copy-phrase" data-id="${item.id}">Copy Phrase</button>
-                  <button type="button" class="btn-sm" data-action="edit-wallet" data-id="${item.id}">Edit</button>
-                  <button type="button" class="btn-sm btn-danger" data-action="delete-wallet" data-id="${item.id}">Delete</button>
+                  ${item.address ? `<button type="button" class="btn-sm" data-action="copy-address" data-id="${escapeHtml(item.id)}">Copy Address</button>` : ''}
+                  <button type="button" class="btn-sm" data-action="copy-phrase" data-id="${escapeHtml(item.id)}">Copy Phrase</button>
+                  <button type="button" class="btn-sm" data-action="edit-wallet" data-id="${escapeHtml(item.id)}">Edit</button>
+                  <button type="button" class="btn-sm btn-danger" data-action="delete-wallet" data-id="${escapeHtml(item.id)}">Delete</button>
                 </div>
               </div>
               ${addressHtml}
@@ -3288,9 +3643,9 @@
                 ${a.date ? `<span class="date-badge" title="Entry Date">📅 ${escapeHtml(a.date)}</span>` : ''}
               </div>
               <div class="entry-actions">
-                <button type="button" class="btn-sm" data-action="copy-address" data-id="${a.id}">Copy Address</button>
-                <button type="button" class="btn-sm" data-action="edit-address" data-id="${a.id}">Edit</button>
-                <button type="button" class="btn-sm btn-danger" data-action="delete-address" data-id="${a.id}">Delete</button>
+                <button type="button" class="btn-sm" data-action="copy-address" data-id="${escapeHtml(a.id)}">Copy Address</button>
+                <button type="button" class="btn-sm" data-action="edit-address" data-id="${escapeHtml(a.id)}">Edit</button>
+                <button type="button" class="btn-sm btn-danger" data-action="delete-address" data-id="${escapeHtml(a.id)}">Delete</button>
               </div>
             </div>
             <div class="miner-details">
@@ -3330,9 +3685,9 @@
                   ${m.date ? `<span class="date-badge" title="Entry Date">📅 ${escapeHtml(m.date)}</span>` : ''}
                 </div>
                 <div class="entry-actions">
-                  ${m.pass ? `<button type="button" class="btn-sm" data-action="toggle-miner-pass" data-id="${m.id}">${passShown ? 'Hide Pass' : 'Show Pass'}</button>` : ''}
-                  ${m.pass ? `<button type="button" class="btn-sm" data-action="copy-miner-pass" data-id="${m.id}">Copy Pass</button>` : ''}
-                  <button type="button" class="btn-sm btn-danger" data-action="delete-miner" data-id="${m.id}">Delete</button>
+                  ${m.pass ? `<button type="button" class="btn-sm" data-action="toggle-miner-pass" data-id="${escapeHtml(m.id)}">${passShown ? 'Hide Pass' : 'Show Pass'}</button>` : ''}
+                  ${m.pass ? `<button type="button" class="btn-sm" data-action="copy-miner-pass" data-id="${escapeHtml(m.id)}">Copy Pass</button>` : ''}
+                  <button type="button" class="btn-sm btn-danger" data-action="delete-miner" data-id="${escapeHtml(m.id)}">Delete</button>
                 </div>
               </div>
               <div class="miner-details">
@@ -3522,9 +3877,10 @@
       }
 
       function persistRecoverySnapshot() {
+        if (!state.vaultKey) return;
         try {
           if (recoverySnapshot && state.persist) {
-            localStorage.setItem(RECOVERY_KEY, JSON.stringify(recoverySnapshot));
+            localStorage.setItem(RECOVERY_KEY, JSON.stringify({ v: 5, enc: BBCrypto.sealText(state.vaultKey, JSON.stringify(recoverySnapshot)) }));
           } else {
             localStorage.removeItem(RECOVERY_KEY);
           }
@@ -3533,11 +3889,18 @@
 
       function loadRecoverySnapshot() {
         try {
+          recoverySnapshot = null;
           const raw = localStorage.getItem(RECOVERY_KEY);
           if (raw) {
-            const parsed = JSON.parse(raw);
+            let parsed = JSON.parse(raw);
+            const wasPlain = !(parsed && parsed.enc);
+            if (!wasPlain) {
+              const text = BBCrypto.openText(state.vaultKey, parsed.enc);
+              parsed = text === null ? null : JSON.parse(text);
+            }
             if (parsed && (Array.isArray(parsed.wallets) || Array.isArray(parsed.addresses) || Array.isArray(parsed.miners))) {
               recoverySnapshot = parsed;
+              if (wasPlain) persistRecoverySnapshot(); // re-save encrypted
             }
           }
         } catch (e) {}
@@ -3959,20 +4322,31 @@
           showToast('Nothing to export yet');
           return;
         }
+        if (!confirm('This .TXT file is NOT encrypted. Anyone who gets it can read every seed phrase.\n\nOnly export it to print or move to a safe place, then delete it. For backups use "Export Encrypted Backup".\n\nExport the readable .TXT anyway?')) return;
         downloadFile('BlockBunker_Personal_Wallets_Clean.txt', generateCleanTxt(), 'text/plain;charset=utf-8');
         showToast('Downloaded clean Notepad-ready .TXT file');
       });
 
       els.exportJsonBtn.addEventListener('click', () => {
-        const payload = JSON.stringify({
+        const sec = getSecurityConfig();
+        if (!state.vaultKey || !sec || !sec.wraps) return;
+        const inner = JSON.stringify({
           vaultEdition: 'BlockBunker — Personal Vault',
           exportedAt: new Date().toISOString(),
           wallets: state.wallets,
           addresses: state.addresses,
           miners: state.miners
+        });
+        const payload = JSON.stringify({
+          bbEncrypted: 1,
+          vaultEdition: 'BlockBunker — Personal Vault (encrypted backup)',
+          exportedAt: new Date().toISOString(),
+          note: 'Opens in BlockBunker with the master password that was set when this backup was made.',
+          wrap: sec.wraps.pass,
+          box: BBCrypto.sealText(state.vaultKey, inner)
         }, null, 2);
-        downloadFile('BlockBunker_Personal_Backup.json', payload, 'application/json');
-        showToast('Downloaded .JSON backup');
+        downloadFile('BlockBunker_Encrypted_Backup.json', payload, 'application/json');
+        showToast('Downloaded encrypted backup. It opens with your current master password.');
       });
 
       els.importJsonBtn.addEventListener('click', () => els.jsonFileInput.click());
@@ -3981,9 +4355,24 @@
         const file = e.target.files[0];
         if (!file) return;
         const reader = new FileReader();
-        reader.onload = (evt) => {
+        reader.onload = async (evt) => {
           try {
-            const data = JSON.parse(evt.target.result);
+            let data = JSON.parse(evt.target.result);
+            if (data && data.bbEncrypted) {
+              let text = BBCrypto.openText(state.vaultKey, data.box);
+              if (text === null) {
+                const pw = prompt('This backup is encrypted. Enter the master password that was set when it was made:');
+                if (pw === null) { els.jsonFileInput.value = ''; return; }
+                const key = await BBCrypto.unwrapKey('bb_pass_' + pw, data.wrap);
+                text = key ? BBCrypto.openText(key, data.box) : null;
+              }
+              if (text === null) {
+                showToast('Wrong password, or the backup file is damaged.');
+                els.jsonFileInput.value = '';
+                return;
+              }
+              data = JSON.parse(text);
+            }
             let addedWallets = 0;
             let addedMiners = 0;
             let addedAddresses = 0;
@@ -5064,7 +5453,36 @@
       loadSavedTheme();
       initBunkerScene();
       loadSavedBackground();
-      loadRecoverySnapshot();
+      updateRecoverButton();
+
+      // Seed phrases must never reach spellcheck servers or the browser's autofill history
+      document.querySelectorAll('input:not([type=checkbox]):not([type=file]):not([type=range]):not([type=color]), textarea').forEach(el => {
+        el.setAttribute('spellcheck', 'false');
+        el.setAttribute('autocapitalize', 'off');
+        el.setAttribute('autocorrect', 'off');
+        if (el.type === 'password') el.setAttribute('autocomplete', el.id === 'unlockPassInput' ? 'current-password' : 'new-password');
+        else el.setAttribute('autocomplete', 'off');
+      });
+      document.querySelectorAll('form').forEach(f => f.setAttribute('autocomplete', 'off'));
+
+      // Auto-lock after 10 minutes with no mouse or keyboard activity
+      const AUTO_LOCK_MS = 10 * 60 * 1000;
+      let lastActivity = Date.now();
+      ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart'].forEach(ev =>
+        document.addEventListener(ev, () => { lastActivity = Date.now(); }, { passive: true, capture: true }));
+      setInterval(() => {
+        if (state.unlocked && Date.now() - lastActivity > AUTO_LOCK_MS) {
+          lockVault();
+          showToast('Vault auto-locked after 10 minutes of inactivity');
+        }
+      }, 15000);
+
+      // Refuse to run inside another site's frame (stops click-jacking)
+      if (window.top !== window.self) {
+        document.body.innerHTML = '<p style="font:16px sans-serif;padding:24px">BlockBunker cannot be opened inside another page. Open it directly.</p>';
+        throw new Error('framed');
+      }
+
       renderBunkerFrame(true);
       lockVault();
     })();
