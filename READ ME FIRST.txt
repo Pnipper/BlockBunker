@@ -1,0 +1,54 @@
+BLOCKBUNKER v1.1.0 - READ ME FIRST
+==================================
+
+BlockBunker is an offline, encrypted vault for your crypto seed phrases,
+wallet addresses and mining logins. Nothing is uploaded anywhere.
+
+WHAT IS IN THIS FOLDER
+  BlockBunker_Vault_Shareable.html  - the vault itself (opens in your browser)
+  blockbunker.ico                   - the BlockBunker logo
+  Create Desktop Shortcut.bat       - makes a desktop shortcut with the logo
+  READ ME FIRST.txt                 - this file
+
+Keep all of these files together in this folder.
+
+SET UP (WINDOWS)
+  1. Make sure you extracted the zip: right-click BlockBunker.zip and choose
+     "Extract All...". Put the folder somewhere you will keep it, like Documents.
+     (Running files while the zip is still open will not work.)
+  2. In the extracted folder, double-click "Create Desktop Shortcut.bat".
+     If Windows shows a blue "Windows protected your PC" box, click
+     "More info", then "Run anyway". This appears because the file came
+     from the internet.
+  3. A black window says "Done" and a shortcut named "BlockBunker" with the
+     BlockBunker logo appears on your desktop. Use that shortcut to open your
+     vault.
+
+WHY THE LOGO NEEDS THIS STEP
+  Windows always shows your web browser's icon (Chrome, Edge...) on .html
+  files and on shortcuts you make yourself. Only the shortcut made by
+  "Create Desktop Shortcut.bat" shows the BlockBunker logo.
+
+NOT ON WINDOWS?
+  Just open BlockBunker_Vault_Shareable.html in your browser.
+
+FIRST TIME USING THE VAULT
+  1. Choose a master password (at least 8 characters - longer is better).
+  2. Save your 12-word recovery key somewhere safe and offline (paper is great).
+  3. Pick a security question answer that is not public information.
+
+UPGRADING FROM v1.0
+  1. In your old vault, click "Export .JSON" to keep a backup first.
+  2. Open the new vault in the SAME browser you used before.
+  3. Unlock with your usual password. It upgrades to encryption automatically.
+  4. When asked, type your security answer so answer recovery keeps working.
+
+STAYING SAFE
+  - Use a browser profile with no untrusted extensions.
+  - Back up real-money seed phrases offline too (paper or metal).
+  - Use "Export Encrypted Backup" for backups. The .TXT export is NOT
+    encrypted - print or store it safely, then delete it.
+  - If you copy seed phrases, turn off Windows clipboard history
+    (Settings > System > Clipboard).
+
+More info: https://github.com/Pnipper/BlockBunker
