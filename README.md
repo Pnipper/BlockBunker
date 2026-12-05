@@ -7,6 +7,7 @@ Offline, single-file crypto wallet organizer. Track wallet seed phrases, public 
 ## Features
 - **Seed-phrase wallets:** store phrases with names, tags, dates and notes. It flags duplicates, name conflicts and likely typos, and can mark wallets as active or legacy.
 - **Public addresses and mining rig logins** in their own sections.
+- **Scan address QR codes** with your webcam (hold up your phone's wallet receive screen) or from a photo or screenshot. Payment links like `bitcoin:...?amount=` are cleaned to the plain address, and seed-phrase QR codes are refused.
 - **Encrypted vault:** everything saved in the browser is encrypted with AES-256, using a key that only your master password, 12-word recovery key or security answer can unlock.
 - **Auto-lock** after 10 idle minutes, and secrets copied to the clipboard are cleared after 30 seconds.
 - **Themes and backgrounds:** Amber Bunker, Cyber Emerald, Cobalt Cold-Storage, Crimson Alert and Bullion Gold.
@@ -48,3 +49,5 @@ BlockBunker is also available as an Umbrel community app. This repo doubles as t
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+QR scanning uses [jsQR](https://github.com/cozmo/jsQR) by Cosmo Wolfe, bundled unchanged under the Apache License 2.0 (see [LICENSE-jsQR.txt](LICENSE-jsQR.txt)).
