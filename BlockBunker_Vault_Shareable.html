@@ -1489,7 +1489,7 @@
             <option value="active">Active Coin Wallets Only</option>
             <option value="legacy">Legacy Coin Wallets Only</option>
             <option value="issues">Issues Only (Dupes / Conflicts / Typos)</option>
-            <option value="duplicates">Exact Duplicates</option>
+            <option value="duplicates">Exact Duplicates (same name &amp; seed)</option>
             <option value="conflicts">Name Conflicts</option>
           </select>
         </div>
@@ -1536,8 +1536,8 @@
               <div class="input-scan-row"><input type="text" id="wAddress" class="mono-input" placeholder="e.g. kaspa:qq... or 0x..."><button type="button" class="btn-sm qr-scan-btn" data-target="wAddress" title="Scan an address QR code with your camera or from a picture">📷 Scan QR</button></div>
             </div>
             <div class="field-group">
-              <label for="wPhrase">Seed / Recovery Phrase *</label>
-              <input type="text" id="wPhrase" class="mono-input" placeholder="Paste words (commas &amp; extra spaces cleaned)" required>
+              <label for="wPhrase">Seed / Recovery Phrase</label>
+              <input type="text" id="wPhrase" class="mono-input" placeholder="Paste words, or leave blank for card wallets like Tangem">
             </div>
             <label class="checkbox-inline" title="Mark this wallet as an older Legacy Coin Wallet">
               <input type="checkbox" id="wLegacy">
@@ -1581,9 +1581,13 @@
               <label for="aNotes">Notes</label>
               <input type="text" id="aNotes" placeholder="Optional (memo/tag, purpose, etc.)">
             </div>
+            <div class="field-group">
+              <label for="aWalletLink">Linked Wallet</label>
+              <select id="aWalletLink" title="Show this address on one of your seed-phrase wallets"><option value="">None</option></select>
+            </div>
             <button type="submit" class="btn-primary" id="addAddressSubmitBtn">Add Address</button>
             <button type="button" class="btn-sm" id="cancelAddressEditBtn" style="display:none;">Cancel Edit</button>
-            <button type="button" class="btn-sm" id="pullWalletAddressesBtn" title="Copy any addresses already saved on your seed-phrase wallets into this list">Pull From Seed Wallets</button>
+            <button type="button" class="btn-sm" id="pullWalletAddressesBtn" style="display:none;" title="Copy any addresses already saved on your seed-phrase wallets into this list">Pull From Seed Wallets</button>
           </form>
         </div>
 
@@ -1800,7 +1804,7 @@
         </div>
         <div class="field-group">
           <label for="editWPhrase">Seed / Recovery Phrase</label>
-          <textarea id="editWPhrase" rows="4" class="mono-input" required></textarea>
+          <textarea id="editWPhrase" rows="4" class="mono-input" placeholder="Leave blank for card or hardware wallets with no seed phrase (like Tangem)"></textarea>
         </div>
         <div class="field-group">
           <label for="editWNote">Note / Warning</label>
@@ -12305,6 +12309,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         addressSection: document.getElementById('addressSection'),
         addAddressForm: document.getElementById('addAddressForm'),
         addressFormTitle: document.getElementById('addressFormTitle'),
+        aWalletLink: document.getElementById('aWalletLink'),
         aName: document.getElementById('aName'),
         aNetwork: document.getElementById('aNetwork'),
         aAddress: document.getElementById('aAddress'),
@@ -13369,7 +13374,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       function analyzePhrase(phrase) {
         const words = phrase ? phrase.split(' ').filter(Boolean) : [];
         const count = words.length;
-        const validCount = VALID_WORD_COUNTS.has(count);
+        const validCount = count === 0 || VALID_WORD_COUNTS.has(count);
         const typos = [];
 
         words.forEach((w, idx) => {
@@ -13581,28 +13586,33 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         const exactNameCounts = new Map();
         const baseNamePhrases = new Map();
 
+        const exactKeyCounts = new Map(); // same name AND same phrase = a true duplicate
+        const exactKey = w => w.name.toLowerCase().trim() + '\u0000' + w.phrase;
         state.wallets.forEach(w => {
-          phraseCounts.set(w.phrase, (phraseCounts.get(w.phrase) || 0) + 1);
+          if (w.phrase) phraseCounts.set(w.phrase, (phraseCounts.get(w.phrase) || 0) + 1);
+          exactKeyCounts.set(exactKey(w), (exactKeyCounts.get(exactKey(w)) || 0) + 1);
           const lowerName = w.name.toLowerCase().trim();
           exactNameCounts.set(lowerName, (exactNameCounts.get(lowerName) || 0) + 1);
 
           const base = baseCoinKey(w.name);
           if (!baseNamePhrases.has(base)) baseNamePhrases.set(base, new Set());
-          baseNamePhrases.get(base).add(w.phrase);
+          if (w.phrase) baseNamePhrases.get(base).add(w.phrase);
         });
 
-        const seenPhrases = new Set();
+        const seenExact = new Set();
 
         return state.wallets.map((w, index) => {
           const analysis = analyzePhrase(w.phrase);
-          const isPhraseRepeated = phraseCounts.get(w.phrase) > 1;
-          const isDuplicateCopy = isPhraseRepeated && seenPhrases.has(w.phrase);
-          seenPhrases.add(w.phrase);
+          const sharedCount = w.phrase ? (phraseCounts.get(w.phrase) || 1) : 1;
+          const isPhraseRepeated = exactKeyCounts.get(exactKey(w)) > 1;   // true duplicate entries
+          const isDuplicateCopy = isPhraseRepeated && seenExact.has(exactKey(w));
+          seenExact.add(exactKey(w));
+          const isSharedSeed = sharedCount > 1;
 
           const lowerName = w.name.toLowerCase().trim();
           const base = baseCoinKey(w.name);
           const distinctPhrasesForBase = baseNamePhrases.get(base)?.size || 1;
-          const hasNameConflict = !isPhraseRepeated && (exactNameCounts.get(lowerName) > 1 || distinctPhrasesForBase > 1);
+          const hasNameConflict = !isPhraseRepeated && !!w.phrase && (exactNameCounts.get(lowerName) > 1 || distinctPhrasesForBase > 1);
 
           return {
             ...w,
@@ -13610,6 +13620,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
             analysis,
             isPhraseRepeated,
             isDuplicateCopy,
+            isSharedSeed,
+            sharedCount,
             hasNameConflict
           };
         });
@@ -13618,9 +13630,30 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       // ========================================================================
       // RENDERING
       // ========================================================================
+      function syncWalletAddresses() {
+        const ids = new Set(state.wallets.map(w => w.id));
+        state.addresses.forEach(a => { if (a.walletId && !ids.has(a.walletId)) delete a.walletId; });
+        state.wallets.forEach(w => {
+          const addr = (w.address || '').trim();
+          if (!addr || /\s/.test(addr)) return;
+          const found = state.addresses.find(a => a.address === addr);
+          if (found) { if (!found.walletId) found.walletId = w.id; }
+          else state.addresses.push({ id: generateId(), name: w.name, network: '', address: addr, date: w.date || '', notes: '', walletId: w.id });
+        });
+      }
+
+      function renderWalletLinkOptions() {
+        const keep = els.aWalletLink.value;
+        els.aWalletLink.innerHTML = '<option value="">None</option>' + state.wallets
+          .map(w => `<option value="${escapeHtml(w.id)}">${escapeHtml(w.name)}</option>`).join('');
+        els.aWalletLink.value = state.wallets.some(w => w.id === keep) ? keep : '';
+      }
+
       function renderAll() {
         sortEntries();
+        syncWalletAddresses();
         saveState();
+        renderWalletLinkOptions();
         renderWallets();
         renderAddresses();
         renderMiners();
@@ -13643,7 +13676,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           if (item.isLegacy) legacyCount++;
           if (item.isDuplicateCopy) dupeCount++;
           if (item.hasNameConflict) conflictCount++;
-          if (item.analysis.typos.length > 0 || !item.analysis.validCount) typoCount++;
+          if (item.phrase && (item.analysis.typos.length > 0 || !item.analysis.validCount)) typoCount++;
         });
 
         els.healthStats.innerHTML = `
@@ -13675,13 +13708,21 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           if (filterMode === 'duplicates') return item.isPhraseRepeated;
           if (filterMode === 'conflicts') return item.hasNameConflict;
           if (filterMode === 'issues') {
-            return item.isPhraseRepeated || item.hasNameConflict || item.analysis.typos.length > 0 || !item.analysis.validCount;
+            return item.isPhraseRepeated || item.hasNameConflict || (!!item.phrase && (item.analysis.typos.length > 0 || !item.analysis.validCount));
           }
           return true;
         });
 
+        const hiddenCount = evaluated.length - filtered.length;
+        const why = [query ? `search "${escapeHtml(els.searchInput.value.trim())}"` : '', filterMode !== 'all' ? `filter "${escapeHtml(els.statusFilter.options[els.statusFilter.selectedIndex].text)}"` : ''].filter(Boolean).join(' and ');
+        const filterNotice = hiddenCount > 0 ? `
+            <div class="note-alert" style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;">
+              <span>Showing ${filtered.length} of ${evaluated.length} wallets. ${hiddenCount} hidden by your ${why}.</span>
+              <button type="button" class="btn-sm" data-action="show-all-wallets">Show All</button>
+            </div>` : '';
+
         if (filtered.length === 0) {
-          els.walletList.innerHTML = `
+          els.walletList.innerHTML = filterNotice + `
             <div class="empty-state">
               <p style="font-size:1rem; font-weight:600; color:var(--text-primary); margin-bottom:6px;">No wallet entries match your filter or search</p>
               <p style="font-size:0.86rem;">Try clearing your search, switching the status filter, or adding a new wallet above.</p>
@@ -13690,7 +13731,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           return;
         }
 
-        els.walletList.innerHTML = filtered.map(item => {
+        els.walletList.innerHTML = filterNotice + filtered.map(item => {
           const isRevealed = state.revealAll || state.revealedIds.has(item.id);
           const maskedText = item.analysis.words.map(() => '•••••').join(' ');
 
@@ -13703,7 +13744,10 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 
           const countBadgeClass = item.analysis.validCount ? 'ok' : 'warn';
 
-          let statusBadges = `<span class="stat-pill ${countBadgeClass}">${item.analysis.count} words</span>`;
+          let statusBadges = item.phrase
+            ? `<span class="stat-pill ${countBadgeClass}">${item.analysis.count} words</span>`
+            : `<span class="stat-pill">No seed phrase</span>`;
+          if (item.isSharedSeed && !item.isPhraseRepeated) statusBadges += `<span class="stat-pill ok" title="This seed phrase is used by ${item.sharedCount} of your wallets, which is normal for multi-coin wallets">🔗 Shared seed · ${item.sharedCount} wallets</span>`;
           if (item.isLegacy) statusBadges += `<span class="stat-pill legacy">🏛 Legacy Coin Wallet</span>`;
           if (item.isDuplicateCopy) statusBadges += `<span class="stat-pill err">Exact Duplicate</span>`;
           else if (item.isPhraseRepeated) statusBadges += `<span class="stat-pill err">Primary (Has Duplicate)</span>`;
@@ -13722,15 +13766,24 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
             ? `<div class="note-alert"><span>⚠ ${alertParts.join(' — ')}</span></div>`
             : '';
 
-          const addressHtml = item.address ? `
+          const addrRows = [];
+          const seenAddr = new Set();
+          if (item.address) { addrRows.push({ label: 'Address', address: item.address }); seenAddr.add(item.address); }
+          state.addresses.forEach(a => {
+            if (a.walletId === item.id && !seenAddr.has(a.address)) {
+              addrRows.push({ label: a.network || 'Address', address: a.address });
+              seenAddr.add(a.address);
+            }
+          });
+          const addressHtml = addrRows.map(r => `
             <div class="address-row">
               <div class="address-row-left">
-                <span class="address-label">Address</span>
-                <span class="address-value">${escapeHtml(item.address)}</span>
+                <span class="address-label">${escapeHtml(r.label)}</span>
+                <span class="address-value">${escapeHtml(r.address)}</span>
               </div>
-              <button type="button" class="btn-sm" data-action="copy-address" data-id="${escapeHtml(item.id)}">Copy Address</button>
+              <button type="button" class="btn-sm" data-action="copy-linked-address" data-id="${escapeHtml(item.id)}" data-addr="${escapeHtml(r.address)}">Copy</button>
             </div>
-          ` : '';
+          `).join('');
 
           return `
             <div class="${cardClasses}" data-id="${escapeHtml(item.id)}">
@@ -13746,18 +13799,20 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
                   <button type="button" class="btn-sm btn-legacy ${item.isLegacy ? 'active-legacy' : ''}" data-action="toggle-legacy" data-id="${escapeHtml(item.id)}">
                     ${item.isLegacy ? '✓ Legacy Coin' : 'Mark Legacy'}
                   </button>
-                  <button type="button" class="btn-sm" data-action="toggle-mask" data-id="${escapeHtml(item.id)}">
+                  ${item.phrase ? `<button type="button" class="btn-sm" data-action="toggle-mask" data-id="${escapeHtml(item.id)}">
                     ${isRevealed ? 'Hide' : 'Show'}
-                  </button>
-                  ${item.address ? `<button type="button" class="btn-sm" data-action="copy-address" data-id="${escapeHtml(item.id)}">Copy Address</button>` : ''}
-                  <button type="button" class="btn-sm" data-action="copy-phrase" data-id="${escapeHtml(item.id)}">Copy Phrase</button>
+                  </button>` : ''}
+                  ${item.phrase ? `<button type="button" class="btn-sm" data-action="copy-phrase" data-id="${escapeHtml(item.id)}">Copy Phrase</button>` : ''}
+                  <button type="button" class="btn-sm" data-action="add-wallet-address" data-id="${escapeHtml(item.id)}">+ Add Address</button>
                   <button type="button" class="btn-sm" data-action="edit-wallet" data-id="${escapeHtml(item.id)}">Edit</button>
                   <button type="button" class="btn-sm btn-danger" data-action="delete-wallet" data-id="${escapeHtml(item.id)}">Delete</button>
                 </div>
               </div>
               ${addressHtml}
               <div class="seed-box">
-                <span class="${isRevealed ? '' : 'seed-masked'}">${isRevealed ? escapeHtml(item.phrase) : maskedText}</span>
+                ${item.phrase
+                  ? `<span class="${isRevealed ? '' : 'seed-masked'}">${isRevealed ? escapeHtml(item.phrase) : maskedText}</span>`
+                  : `<span style="color:var(--text-muted); font-family:inherit;">No seed phrase saved (card or hardware wallet)</span>`}
               </div>
               ${alertHtml}
             </div>
@@ -13789,6 +13844,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
                 <span class="entry-index">#${idx + 1}</span>
                 <span class="entry-name">${escapeHtml(a.name)}</span>
                 ${a.network ? `<span class="tag-badge">${escapeHtml(a.network)}</span>` : ''}
+                ${(() => { const lw = a.walletId && state.wallets.find(w => w.id === a.walletId); return lw ? `<span class="stat-pill ok">🔗 ${escapeHtml(lw.name)}</span>` : ''; })()}
                 ${a.date ? `<span class="date-badge" title="Entry Date">📅 ${escapeHtml(a.date)}</span>` : ''}
               </div>
               <div class="entry-actions">
@@ -14084,15 +14140,20 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         const haveMiners = new Set(state.miners.map(minerKey));
         let rw = 0, ra = 0, rm = 0;
 
+        const restoredIds = {};
+        const haveWalletKeys = new Set(state.wallets.map(w => w.name.toLowerCase() + '\u0000' + w.phrase));
         (snap.wallets || []).forEach(w => {
-          if (w && w.phrase && !havePhrases.has(w.phrase)) {
-            state.wallets.push({ ...w, id: generateId() });
+          if (w && w.name && !haveWalletKeys.has(w.name.toLowerCase() + '\u0000' + (w.phrase || ''))) {
+            const newId = generateId();
+            if (w.id) restoredIds[w.id] = newId;
+            state.wallets.push({ ...w, phrase: w.phrase || '', id: newId });
             rw++;
           }
         });
         (snap.addresses || []).forEach(a => {
           if (a && a.address && !haveAddresses.has(a.address)) {
-            state.addresses.push({ ...a, id: generateId() });
+            const { walletId, ...rest } = a;
+            state.addresses.push({ ...rest, id: generateId(), ...(restoredIds[walletId] ? { walletId: restoredIds[walletId] } : {}) });
             ra++;
           }
         });
@@ -14145,8 +14206,9 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         const seen = new Set();
         const beforeCount = state.wallets.length;
         state.wallets = state.wallets.filter(w => {
-          if (seen.has(w.phrase)) return false;
-          seen.add(w.phrase);
+          const key = w.name.toLowerCase().trim() + '\u0000' + w.phrase;
+          if (seen.has(key)) return false;
+          seen.add(key);
           return true;
         });
         const removed = beforeCount - state.wallets.length;
@@ -14162,7 +14224,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         const address = els.wAddress.value.trim();
         const phrase = normalizePhrase(els.wPhrase.value);
         const isLegacy = Boolean(els.wLegacy.checked);
-        if (!name || !phrase) return;
+        if (!name) return;
 
         state.wallets.push({
           id: generateId(),
@@ -14211,10 +14273,33 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       els.walletList.addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-action]');
         if (!btn) return;
+        if (btn.dataset.action === 'show-all-wallets') {
+          els.searchInput.value = '';
+          els.statusFilter.value = 'all';
+          if (els.clearSearchBtn) els.clearSearchBtn.style.display = 'none';
+          renderWallets();
+          return;
+        }
         const id = btn.dataset.id;
         const action = btn.dataset.action;
         const wallet = state.wallets.find(w => w.id === id);
         if (!wallet) return;
+
+        if (action === 'copy-linked-address') {
+          copyToClipboard(btn.dataset.addr, `${wallet.name} wallet address`);
+          return;
+        }
+        if (action === 'add-wallet-address') {
+          const tabBtn = document.querySelector('[data-tab="addresses"]');
+          if (tabBtn) tabBtn.click();
+          resetAddressForm();
+          els.aName.value = wallet.name;
+          els.aWalletLink.value = wallet.id;
+          els.addressFormTitle.textContent = `+ Add Address to "${wallet.name}"`;
+          els.addAddressForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          els.aAddress.focus();
+          return;
+        }
 
         if (action === 'toggle-legacy') {
           wallet.isLegacy = !wallet.isLegacy;
@@ -14230,6 +14315,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           copyToClipboard(wallet.phrase, `${wallet.name} seed phrase`);
         } else if (action === 'delete-wallet') {
           state.wallets = state.wallets.filter(w => w.id !== id);
+          state.addresses.forEach(a => { if (a.walletId === id) delete a.walletId; });
           state.revealedIds.delete(id);
           renderAll();
           showToast(`Deleted "${wallet.name}"`);
@@ -14283,10 +14369,21 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           date: els.aDate.value.trim(),
           notes: els.aNotes.value.trim()
         };
+        const linkId = els.aWalletLink.value;
+        if (linkId && state.wallets.some(w => w.id === linkId)) fields.walletId = linkId;
 
         if (state.editingAddressId) {
           const existing = state.addresses.find(a => a.id === state.editingAddressId);
-          if (existing) Object.assign(existing, fields);
+          if (existing) {
+            // keep a wallet's main address in step when its linked entry changes
+            state.wallets.forEach(w => {
+              if (w.address && w.address === existing.address && (existing.walletId === w.id || fields.walletId === w.id)) {
+                if (fields.walletId === w.id) w.address = address; else w.address = '';
+              }
+            });
+            Object.assign(existing, fields);
+            if (!fields.walletId) delete existing.walletId;
+          }
           showToast(`Updated "${name}"`);
         } else {
           state.addresses.push({ id: generateId(), ...fields });
@@ -14331,6 +14428,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           els.aAddress.value = entry.address;
           els.aDate.value = entry.date || '';
           els.aNotes.value = entry.notes || '';
+          els.aWalletLink.value = entry.walletId && state.wallets.some(w => w.id === entry.walletId) ? entry.walletId : '';
           els.addressFormTitle.textContent = `Editing: ${entry.name}`;
           els.addAddressSubmitBtn.textContent = 'Save Changes';
           els.cancelAddressEditBtn.style.display = 'inline-flex';
@@ -14338,6 +14436,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           els.addAddressForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
         } else if (action === 'delete-address') {
           state.addresses = state.addresses.filter(a => a.id !== id);
+          // removing a wallet's main address here removes it from the wallet too
+          state.wallets.forEach(w => { if (w.address && w.address === entry.address) w.address = ''; });
           if (state.editingAddressId === id) resetAddressForm();
           renderAll();
           showToast(`Deleted address for "${entry.name}"`);
@@ -14375,12 +14475,20 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 
         const newName = els.editWName.value.trim();
         const newPhrase = normalizePhrase(els.editWPhrase.value);
-        if (!newName || !newPhrase) return;
+        if (!newName) return;
 
         wallet.name = newName;
         wallet.tag = els.editWTag.value.trim();
         wallet.date = els.editWDate.value.trim();
+        const oldAddress = wallet.address || '';
         wallet.address = els.editWAddress.value.trim();
+        if (oldAddress && oldAddress !== wallet.address) {
+          const linked = state.addresses.find(a => a.address === oldAddress && a.walletId === wallet.id);
+          if (linked) {
+            if (wallet.address && !state.addresses.some(a => a.address === wallet.address)) linked.address = wallet.address;
+            else state.addresses = state.addresses.filter(a => a !== linked);
+          }
+        }
         wallet.phrase = newPhrase;
         wallet.note = els.editWNote.value.trim();
         wallet.isLegacy = Boolean(els.editWLegacy.checked);
@@ -14526,11 +14634,14 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
             let addedMiners = 0;
             let addedAddresses = 0;
 
+            const idMap = {};
             if (Array.isArray(data.wallets)) {
               data.wallets.forEach(w => {
-                if (w.name && w.phrase) {
+                if (w.name) {
+                  const newId = generateId();
+                  if (w.id) idMap[w.id] = newId;
                   state.wallets.push({
-                    id: generateId(),
+                    id: newId,
                     name: String(w.name).trim(),
                     tag: String(w.tag || '').trim(),
                     date: String(w.date || '').trim(),
@@ -14556,7 +14667,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
                     network: String(a.network || '').trim(),
                     address: addr,
                     date: String(a.date || '').trim(),
-                    notes: String(a.notes || '').trim()
+                    notes: String(a.notes || '').trim(),
+                    ...(idMap[a.walletId] ? { walletId: idMap[a.walletId] } : {})
                   });
                   known.add(addr);
                   addedAddresses++;
