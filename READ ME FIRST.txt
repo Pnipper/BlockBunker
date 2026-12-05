@@ -1,5 +1,5 @@
-BLOCKBUNKER v1.1.0 - READ ME FIRST
-==================================
+BLOCKBUNKER - READ ME FIRST
+===========================
 
 BlockBunker is an offline, encrypted vault for your crypto seed phrases,
 wallet addresses and mining logins. Nothing is uploaded anywhere.
@@ -9,8 +9,14 @@ WHAT IS IN THIS FOLDER
   blockbunker.ico                   - the BlockBunker logo
   Create Desktop Shortcut.bat       - makes a desktop shortcut with the logo
   READ ME FIRST.txt                 - this file
+  LICENSE-jsQR.txt                  - license for the built-in QR reader
 
 Keep all of these files together in this folder.
+
+WHAT IS NEW IN v1.2.0
+  - Scan address QR codes with your webcam, or from a photo or screenshot.
+  - Seed phrase is optional, for card wallets like Tangem.
+  - Several addresses per wallet (one per coin) with "+ Add Address".
 
 SET UP (WINDOWS)
   1. Make sure you extracted the zip: right-click BlockBunker.zip and choose
