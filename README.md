@@ -5,7 +5,8 @@
 Offline, single-file crypto wallet organizer. Track wallet seed phrases, public addresses, and mining rig logins in your browser, with color themes, animated backgrounds, and JSON/TXT export and import. No server, no accounts, nothing uploaded.
 
 ## Features
-- **Seed-phrase wallets:** store phrases with names, tags, dates and notes. It flags duplicates, name conflicts and likely typos, and can mark wallets as active or legacy.
+- **Wallets:** store seed phrases with names, tags, dates and notes, and mark wallets as active or legacy. The seed phrase is optional, for card wallets like Tangem. One seed shared by several coins is tagged as a shared seed, and true duplicates, name conflicts and likely typos are flagged.
+- **Several addresses per wallet,** one per coin, shown on the wallet and on the Addresses tab.
 - **Public addresses and mining rig logins** in their own sections.
 - **Scan address QR codes** with your webcam (hold up your phone's wallet receive screen) or from a photo or screenshot. Payment links like `bitcoin:...?amount=` are cleaned to the plain address, and seed-phrase QR codes are refused.
 - **Encrypted vault:** everything saved in the browser is encrypted with AES-256, using a key that only your master password, 12-word recovery key or security answer can unlock.
